@@ -11,95 +11,114 @@
 </p>
 
 <p align="center">
-  An automated Raspberry Pi system that protects a chicken coop from predators — opening and closing
-  the door on sunrise/sunset, counting chickens with a sensor combo, and firing layered<br>
-  audio, light, and water deterrents on motion, with everything logged to a Streamlit dashboard.
+  A Raspberry Pi system that runs a chicken coop: it opens the door at sunrise and closes it at sunset,
+  counts chickens with two sensors, and scares off predators at night with light, sound, water<br>
+  and flapping wings. Events are logged to SQLite and shown on a Streamlit dashboard.
 </p>
 
 <p align="center">
-  <i>TTU Microcontrollers Project Lab · Dennis Rivera · Saheel Faisal</i>
+  <i>TTU Microcontrollers Project Lab · Dennis Rivera · Saheel Faisal · Anish · Ontik</i>
 </p>
 
 ---
 
-## ✨ What it does
+## Status
 
-- 🚪 **Auto door** — fetches today's sunrise/sunset times and drives a linear actuator + stepper
-  motor to open at dawn and close at dusk, checked by a background thread every 30 s.
-- 🐔 **Chicken counting** — a dual-sensor combo (IR **and** a limit switch firing within 2 s) counts
-  a valid pass; single-sensor triggers are logged as invalid.
-- 🦊 **Predator detection** — a PIR sensor continuously watches for motion.
-- 🔊 **Layered deterrents** — on detection it plays a random predator sound (wolf, hawk, dog, eagle…),
-  activates a water sprayer relay, and turns on a deterrent light.
-- 🗄️ **Event logging** — all events are timestamped into a SQLite database.
-- 📊 **Streamlit dashboard** — detection logs filtered by date plus an hourly detection trend chart.
-- 🎛️ **Manual override** — open/close the door from a terminal interface.
+This was a lab-tested prototype. We built the full-size coop and demonstrated it in the lab,
+without live chickens.
 
-## 🏗 Architecture
+In December 2026 this repo was merged with Saheel's final revision of the main program and cleaned
+up. **The merged version is tested with simulated hardware only. It has not been re-run on the
+real coop.** Check the pins in [`config.py`](config.py) before powering anything.
+
+## How it works
+
+| | Door | Chicken counter | Predator deterrents |
+|---|---|---|---|
+| **Day** | Open | On | Off |
+| **Night** | Closed | Off | On |
+
+- **Schedule:** gets live sunrise and sunset times. If the internet drops, it keeps using the last known times.
+- **Counter:** a chicken counts only if the IR beam and the limit switch both trigger within 2 seconds.
+- **Deterrents:** when the PIR sensor sees motion at night, it flashes a light, plays a random predator
+  sound, sprays water and flaps a pair of wings.
+- **Manual mode:** two physical switches change between auto/manual and day/night.
+- **Test menu:** `manual_override.py` runs every sensor and actuator on its own.
+- **Dashboard:** motion detections by date and hour, plus the chicken count over time.
 
 ```mermaid
 flowchart LR
-    SUN[Sunrise/sunset API] --> DOOR[Door thread → actuator + stepper]
-    IR[IR sensor] --> CNT[Chicken counter]
-    LS[Limit switch] --> CNT
-    PIR[PIR motion] --> DET[Deterrent controller]
-    DET --> SND[Random predator sound]
-    DET --> SPR[Water sprayer relay]
-    DET --> LGT[Deterrent light]
+    SUN[Sunrise / sunset API] --> MAIN[main_system.py]
+    SW[Auto/manual and day/night switches] --> MAIN
+    MAIN -->|day| CNT[Counter: IR + limit switch]
+    MAIN -->|door| DOOR[Actuator + stepper]
+    MAIN -->|night| PIR[PIR motion sensor]
+    PIR --> DET[Light, sound, sprayer, wings]
     CNT --> LOG[(SQLite)]
-    DET --> LOG
+    PIR --> LOG
+    DOOR --> LOG
     LOG --> DASH[Streamlit dashboard]
 ```
 
-## 🔌 Hardware
+## Hardware
 
-| Component | Purpose |
-| --------- | ------- |
-| Raspberry Pi | Main controller |
-| PIR sensor | Predator / motion detection |
-| IR sensor + limit switch | Chicken entry/exit counting (combo) |
-| Linear actuator + stepper (relay) | Coop door mechanism |
-| Water sprayer (relay) | Deterrent spray |
-| GPIO light | Deterrent light |
-| Speaker | Audio deterrent playback |
+| Part | BCM pin |
+|---|---|
+| PIR motion sensor | 21 |
+| IR break-beam | 22 |
+| Limit switch | 23 |
+| Auto/manual switch, day/night switch | 13, 4 |
+| Actuator relays | 17, 27 |
+| Stepper direction, step, power relay | 5, 6, 18 |
+| Light relay | 16 |
+| Sprayer servo (pulls a string on a spray bottle trigger) | 12 |
+| Wing servos | 25, 24 |
 
-## 🗂 Project structure
+The original sprayer code used GPIO 17, the same pin as actuator relay 1, so it is now set to 12.
+If the door runs backwards, set `DOOR_REVERSED = True` in `config.py`.
+
+## Files
 
 ```text
-├── main_system.py            # Entry point — runs all modules in threads
-├── top_module.py             # High-level coordinator
-├── sunset_sunrise_control.py # Sunrise/sunset API → door schedule
-├── motion_sound_system.py    # PIR → audio deterrent
-├── motion_light_controller.py# PIR → light deterrent
-├── sprayer.py                # Water sprayer relay
-├── relay_stepper_control.py  # Door stepper via relay
-├── event_logger.py           # SQLite logging
-├── ir_counter_day.py / limit_switch_day.py  # chicken counters
-├── sounds/                   # 11 predator audio clips (.mp3)
-├── web/dashboard.py          # Streamlit detection dashboard
-└── requirements.txt
+main_system.py             Main program
+config.py                  Pins, timings and settings
+sunset_sunrise_control.py  Day/night schedule
+relay_polarity_control.py  Door actuator
+relay_stepper_control.py   Door stepper
+motion_sound_system.py     Motion sensing, light and sound
+sprayer.py                 Water sprayer
+wing_deterrent.py          Flapping wings
+event_logger.py            SQLite log
+manual_override.py         Hardware test menu
+web/dashboard.py           Dashboard
+tests/                     Automated tests with simulated hardware
+archive/                   Earlier versions
 ```
 
-## 🚀 Setup & run
+## Setup
 
 ```bash
-pip install -r requirements.txt     # RPi.GPIO, requests, playsound, streamlit, pandas, matplotlib
+pip install -r requirements.txt
+sudo pigpiod                          # needed for the sprayer and wing servos
 
-python main_system.py               # run the coop system
-python manual_override.py           # manual door control
-streamlit run web/dashboard.py      # monitoring dashboard
+python main_system.py                 # run the coop
+python manual_override.py             # test each part by hand
+streamlit run web/dashboard.py        # dashboard
 ```
 
-> Set GPIO pins to match your wiring (defined at the top of each module). SQLite `*.db` files are
-> generated at runtime; the `sounds/` clips must be present for audio deterrents.
+The tests run on any computer, no Raspberry Pi needed:
 
-## 🧰 Stack
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests
+```
 
-| Layer | Tech |
-| ----- | ---- |
-| Controller | Raspberry Pi, Python 3 (threaded) |
-| Sensing | PIR, IR, limit switch |
-| Actuation | Linear actuator, stepper, relays, sprayer, light, speaker |
-| Data | SQLite event log |
-| Dashboard | Streamlit + pandas + matplotlib |
-| Scheduling | Live sunrise/sunset API |
+## Team
+
+| Who | What |
+|---|---|
+| **Dennis Rivera** | Door, relays, stepper code, motion sensing, light and sound, chicken counter, test menu, most of the integration |
+| **Saheel Faisal** | SQLite logging, dashboard, wing servos, and the final revision of the main program |
+| **Anish and Ontik** | Electronics |
+
+The team also built the coop itself, sealed with epoxy, with a separate electronics compartment.

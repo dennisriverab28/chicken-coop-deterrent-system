@@ -2,12 +2,13 @@ import time
 import RPi.GPIO as GPIO
 from relay_polarity_control import PolarityRelayController
 from relay_stepper_control import RelayStepperController
-from motion_light_sound import flash_light, play_random_sound
+from motion_sound_system import flash_light, play_random_sound
+from sprayer import spray_water
+from wing_deterrent import flap_wings
 from event_logger import log_event
+from config import IR_SENSOR_PIN, LIMIT_SWITCH_PIN
 
 # GPIO pin setup
-LIMIT_SWITCH_PIN = 23
-IR_SENSOR_PIN = 22
 GPIO.setmode(GPIO.BCM)
 GPIO.setwarnings(False)
 GPIO.setup(LIMIT_SWITCH_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
@@ -118,6 +119,8 @@ def manual_menu():
         print("10. Test COMBO Counter (IR + Limit, 5-sec window)")
         print("11. Simulate Daytime")
         print("12. Simulate Nighttime")
+        print("13. Spray Water")
+        print("14. Flap Wings")
         print("0. Exit Manual Mode")
         choice = input("Select an option: ")
 
@@ -180,6 +183,14 @@ def manual_menu():
             fake_daytime = False
             print("[SIMULATION] Set to NIGHTTIME mode.")
 
+        elif choice == "13":
+            if spray_water():
+                log_event("Manual Spray", "")
+
+        elif choice == "14":
+            if flap_wings():
+                log_event("Manual Wings", "")
+
         elif choice == "0":
             print("Exiting manual override.")
             break
@@ -192,4 +203,7 @@ if __name__ == "__main__":
         manual_menu()
     except KeyboardInterrupt:
         print("[EXIT] Manual override stopped by user.")
+    finally:
+        actuator.stop()
+        stepper.power_off()
         GPIO.cleanup()

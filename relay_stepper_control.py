@@ -1,10 +1,9 @@
 import RPi.GPIO as GPIO
 import time
 
-# GPIO pin setup (BCM mode)
-DIR_PIN = 5
-STEP_PIN = 6
-RELAY_PIN = 18  # Controls power to stepper driver
+from config import STEPPER_DIR_PIN as DIR_PIN
+from config import STEPPER_POWER_PIN as RELAY_PIN
+from config import STEPPER_STEP_PIN as STEP_PIN
 
 STEP_DELAY = 0.001  # 1ms per pulse
 
@@ -13,8 +12,7 @@ class RelayStepperController:
         GPIO.setmode(GPIO.BCM)
         GPIO.setup(DIR_PIN, GPIO.OUT)
         GPIO.setup(STEP_PIN, GPIO.OUT)
-        GPIO.setup(RELAY_PIN, GPIO.OUT)
-        GPIO.output(RELAY_PIN, GPIO.HIGH)  # Turn OFF relay initially
+        GPIO.setup(RELAY_PIN, GPIO.OUT, initial=GPIO.HIGH)  # Start with driver power off
 
     def power_on(self):
         GPIO.output(RELAY_PIN, GPIO.LOW)  # Active LOW relay

@@ -1,68 +1,61 @@
-import streamlit as st
-import sqlite3
-import pandas as pd
-import time
+"""Streamlit dashboard for the coop's event log. Original version by Saheel Faisal.
+
+Run from the project root: streamlit run web/dashboard.py
+"""
+import os
+import sys
+
 import matplotlib.pyplot as plt
+import pandas as pd
+import streamlit as st
 
-# Set page configuration
-st.set_page_config(page_title="Predator Detection Dashboard", layout="wide")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from event_logger import COUNT_EVENT, MOTION_EVENT, fetch_events  # noqa: E402
 
-# Apply Custom Styling
-st.markdown("""
-    <style>
-        .title { 
-            font-size: 40px !important;  /* Increased font size */
-            font-weight: bold; 
-            text-align: center;
-        }
-    </style>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title="Chicken Coop Dashboard", layout="wide")
+st.title("🐔 Chicken Coop Dashboard")
 
-# Title
-st.markdown('<p class="title">🐔 Chicken Predator Detection Dashboard</p>', unsafe_allow_html=True)
 
-# Connect to SQLite and fetch detection data
-def fetch_data():
-    conn = sqlite3.connect("predator_data.db")
-    df = pd.read_sql_query("SELECT * FROM detections", conn)
-    conn.close()
+def load(event):
+    df = pd.DataFrame(fetch_events(event), columns=["timestamp", "context"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
     return df
 
-# Sidebar Filters
-st.sidebar.subheader("🔍 Filter Detections")
-selected_date = st.sidebar.date_input("Select Date", pd.to_datetime("today"))
 
-# Layout: Three Columns
-col1, col2 = st.columns(2)
+detections = load(MOTION_EVENT)
+counts = load(COUNT_EVENT)
 
-# Show Detection Logs
-with col1:
-    st.subheader("📋 Detection Logs")
-    df = fetch_data()
-    
-    if not df.empty:
-        df["timestamp"] = pd.to_datetime(df["timestamp"])
-        filtered_df = df[df["timestamp"].dt.date == selected_date]
-        st.write(filtered_df)
+st.sidebar.subheader("🔍 Filter detections")
+selected_date = st.sidebar.date_input("Date", pd.to_datetime("today"))
+
+left, right = st.columns(2)
+
+with left:
+    st.subheader("📋 Motion detections")
+    on_date = detections[detections["timestamp"].dt.date == selected_date]
+    if on_date.empty:
+        st.write("No detections on this date.")
     else:
-        st.write("No detections found.")
+        st.dataframe(on_date[["timestamp"]])
 
-with col2:
-    # Generate a Graph for Detections Per Hour
-    st.subheader("📊 Predator Detection Trends")
-
-    if not filtered_df.empty:
-        df["timestamp"] = pd.to_datetime(df["timestamp"])
-        df["hour"] = df["timestamp"].dt.hour
-        detections_per_hour = df.groupby("hour").size()
-
-        # Plot the data
+with right:
+    st.subheader("📊 Detections by hour (all dates)")
+    if detections.empty:
+        st.write("No detections yet.")
+    else:
         fig, ax = plt.subplots()
-        detections_per_hour.plot(kind="bar", color="#FF4B4B", ax=ax)
-        ax.set_xlabel("Hour of the Day")
-        ax.set_ylabel("Number of Detections")
-        ax.set_title("Predator Detections Per Hour")
+        detections.groupby(detections["timestamp"].dt.hour).size().plot(
+            kind="bar", color="#FF4B4B", ax=ax)
+        ax.set_xlabel("Hour of the day")
+        ax.set_ylabel("Detections")
         st.pyplot(fig)
-    else:
-        st.write("No data available for trend analysis.")
 
+st.subheader("🐔 Chicken count over time")
+if counts.empty:
+    st.write("No chickens counted yet.")
+else:
+    fig, ax = plt.subplots()
+    ax.plot(counts["timestamp"], counts["context"].astype(int), marker="o", color="#FFA500")
+    ax.set_xlabel("Time")
+    ax.set_ylabel("Chickens counted")
+    st.pyplot(fig)
